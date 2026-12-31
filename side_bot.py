@@ -13,6 +13,14 @@ from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 
 from offline_bot import MODES, capture_screen, encode_image, set_alarm, smart_reply
 
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except Exception:
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
 
 class SideBotApp:
     def __init__(self, root: tk.Tk) -> None:
@@ -21,8 +29,9 @@ class SideBotApp:
 
         screen_w = self.root.winfo_screenwidth()
         screen_h = self.root.winfo_screenheight()
-        panel_w = 420
-        panel_h = screen_h - 60
+        dpi_scale = self.root.winfo_fpixels("1i") / 96.0
+        panel_w = int(460 * dpi_scale)
+        panel_h = screen_h - int(60 * dpi_scale)
         self.root.geometry(f"{panel_w}x{panel_h}+{screen_w - panel_w - 8}+10")
         self.root.attributes("-topmost", True)
 
@@ -35,10 +44,81 @@ class SideBotApp:
         self._file_mtimes: dict[str, float] = {}
         self._is_busy = False
 
+        self._apply_theme()
         self._build_ui()
         self._reset_session()
         self._snapshot_workspace()
         self.root.after(2000, self._poll_workspace)
+
+    def _apply_theme(self) -> None:
+        """Apply a modern dark theme using ttk 'clam' style."""
+        self.root.configure(bg="#1e1e2e")
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+
+        bg = "#1e1e2e"
+        surface = "#2b2b3d"
+        surface_hover = "#3b3b52"
+        fg = "#cdd6f4"
+        accent = "#89b4fa"
+        accent_hover = "#74c7ec"
+
+        style.configure("TFrame", background=bg)
+        style.configure("TLabel", background=bg, foreground=fg, font=("Segoe UI", 9))
+        style.configure(
+            "TCheckbutton",
+            background=bg,
+            foreground=fg,
+            font=("Segoe UI", 9),
+        )
+        style.map(
+            "TCheckbutton",
+            background=[("active", bg)],
+            foreground=[("active", accent)],
+        )
+        style.configure(
+            "TButton",
+            background=surface,
+            foreground=fg,
+            borderwidth=0,
+            focusthickness=0,
+            padding=(8, 5),
+            font=("Segoe UI", 9),
+        )
+        style.map(
+            "TButton",
+            background=[("active", surface_hover), ("pressed", surface_hover)],
+            foreground=[("active", "#ffffff")],
+        )
+        style.configure(
+            "Accent.TButton",
+            background=accent,
+            foreground="#11111b",
+            borderwidth=0,
+            padding=(12, 5),
+            font=("Segoe UI", 9, "bold"),
+        )
+        style.map(
+            "Accent.TButton",
+            background=[("active", accent_hover), ("disabled", surface)],
+            foreground=[("disabled", "#6c7086")],
+        )
+        style.configure(
+            "TCombobox",
+            fieldbackground=surface,
+            background=surface,
+            foreground=fg,
+            arrowcolor=fg,
+            borderwidth=0,
+            padding=4,
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", surface)],
+            foreground=[("readonly", fg)],
+            selectbackground=[("readonly", surface)],
+            selectforeground=[("readonly", fg)],
+        )
 
     def _build_ui(self) -> None:
         top = ttk.Frame(self.root, padding=6)
@@ -86,85 +166,89 @@ class SideBotApp:
             wrap=tk.WORD,
             state=tk.DISABLED,
             font=("Segoe UI", 10),
-            bg="#ffffff",
-            padx=8,
-            pady=8,
+            bg="#181825",
+            fg="#cdd6f4",
+            insertbackground="#cdd6f4",
+            relief=tk.FLAT,
+            borderwidth=0,
+            padx=10,
+            pady=10,
         )
-        self.chat_box.pack(fill=tk.BOTH, expand=True, padx=6, pady=4)
+        self.chat_box.pack(fill=tk.BOTH, expand=True, padx=8, pady=4)
 
-        # User query styles (light blue card)
+        # User query styles (dark blue-tinted card)
         self.chat_box.tag_config(
             "user_header",
-            foreground="#0b57d0",
-            background="#e8f0fe",
+            foreground="#89b4fa",
+            background="#24273a",
             font=("Segoe UI", 9, "bold"),
-            lmargin1=8,
-            lmargin2=8,
-            rmargin=8,
+            lmargin1=10,
+            lmargin2=10,
+            rmargin=10,
             spacing1=6,
         )
         self.chat_box.tag_config(
             "user_body",
-            foreground="#1f1f1f",
-            background="#e8f0fe",
+            foreground="#cdd6f4",
+            background="#24273a",
             font=("Segoe UI", 10),
-            lmargin1=8,
-            lmargin2=8,
-            rmargin=8,
+            lmargin1=10,
+            lmargin2=10,
+            rmargin=10,
             spacing3=6,
         )
 
-        # Bot response styles (light gray card)
+        # Bot response styles (dark slate card)
         self.chat_box.tag_config(
             "bot_header",
-            foreground="#137333",
-            background="#f4f6f8",
+            foreground="#a6e3a1",
+            background="#252536",
             font=("Segoe UI", 9, "bold"),
-            lmargin1=8,
-            lmargin2=8,
-            rmargin=8,
+            lmargin1=10,
+            lmargin2=10,
+            rmargin=10,
             spacing1=6,
         )
         self.chat_box.tag_config(
             "bot",
-            foreground="#1f1f1f",
-            background="#f4f6f8",
+            foreground="#cdd6f4",
+            background="#252536",
             font=("Segoe UI", 10),
-            lmargin1=8,
-            lmargin2=8,
-            rmargin=8,
+            lmargin1=10,
+            lmargin2=10,
+            rmargin=10,
         )
         self.chat_box.tag_config(
             "bot_bold",
-            foreground="#111111",
-            background="#f4f6f8",
+            foreground="#ffffff",
+            background="#252536",
             font=("Segoe UI", 10, "bold"),
-            lmargin1=8,
-            lmargin2=8,
-            rmargin=8,
+            lmargin1=10,
+            lmargin2=10,
+            rmargin=10,
         )
         self.chat_box.tag_config(
             "bot_heading",
-            foreground="#0d47a1",
-            background="#f4f6f8",
+            foreground="#89dceb",
+            background="#252536",
             font=("Segoe UI", 11, "bold"),
-            lmargin1=8,
-            lmargin2=8,
-            rmargin=8,
+            lmargin1=10,
+            lmargin2=10,
+            rmargin=10,
             spacing1=4,
         )
         self.chat_box.tag_config(
             "bot_code",
-            foreground="#b71c1c",
-            background="#eaecef",
+            foreground="#f38ba8",
+            background="#1e1e2e",
             font=("Consolas", 9),
-            lmargin1=8,
-            lmargin2=8,
-            rmargin=8,
+            lmargin1=10,
+            lmargin2=10,
+            rmargin=10,
         )
         self.chat_box.tag_config(
             "status",
-            foreground="#666666",
+            foreground="#7f849c",
             font=("Segoe UI", 9, "italic"),
             spacing1=4,
             spacing3=4,
@@ -180,6 +264,12 @@ class SideBotApp:
             side=tk.LEFT, padx=2
         )
         ttk.Button(quick, text="Save", width=8, command=self._save_chat).pack(
+            side=tk.LEFT, padx=2
+        )
+        ttk.Button(quick, text="Load", width=8, command=self._load_chat).pack(
+            side=tk.LEFT, padx=2
+        )
+        ttk.Button(quick, text="Read Chat", width=9, command=self._read_chat_only).pack(
             side=tk.LEFT, padx=2
         )
         for label, text in [
@@ -203,8 +293,22 @@ class SideBotApp:
             foreground="#555555",
         ).pack(anchor=tk.W, pady=(0, 2))
 
-        self.input_text = tk.Text(bottom, height=4, wrap=tk.WORD, font=("Segoe UI", 10))
-        self.input_text.pack(fill=tk.X, pady=(0, 4))
+        self.input_text = tk.Text(
+            bottom,
+            height=4,
+            wrap=tk.WORD,
+            font=("Segoe UI", 10),
+            bg="#252536",
+            fg="#cdd6f4",
+            insertbackground="#cdd6f4",
+            relief=tk.FLAT,
+            highlightthickness=1,
+            highlightbackground="#313244",
+            highlightcolor="#89b4fa",
+            padx=8,
+            pady=6,
+        )
+        self.input_text.pack(fill=tk.X, pady=(0, 6))
         self.input_text.bind("<Return>", self._on_enter_key)
         self.input_text.bind("<Control-Return>", lambda _e: self._on_send())
 
@@ -213,10 +317,12 @@ class SideBotApp:
         ttk.Button(btn_row, text="Attach Image", command=self._attach_image).pack(
             side=tk.LEFT
         )
-        self.img_label = ttk.Label(btn_row, text="", foreground="#555555")
+        self.img_label = ttk.Label(btn_row, text="", foreground="#a6adc8")
         self.img_label.pack(side=tk.LEFT, padx=6)
 
-        self.send_btn = ttk.Button(btn_row, text="Send", command=self._on_send)
+        self.send_btn = ttk.Button(
+            btn_row, text="Send", style="Accent.TButton", command=self._on_send
+        )
         self.send_btn.pack(side=tk.RIGHT)
 
     def _reset_session(self) -> None:
@@ -343,6 +449,110 @@ class SideBotApp:
             self._append("status", f"Chat saved to {path}\n\n")
         except OSError as exc:
             self._append("status", f"Save failed: {exc}\n\n")
+
+    @staticmethod
+    def _parse_saved_chat(text: str) -> list[dict]:
+        """Parse a saved Markdown/text chat into a list of message dicts."""
+        parsed: list[dict] = []
+        current_role: str | None = None
+        buffer: list[str] = []
+
+        def flush() -> None:
+            if current_role is not None:
+                content = "\n".join(buffer).strip()
+                if content:
+                    parsed.append({"role": current_role, "content": content})
+
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped == "## YOU":
+                flush()
+                current_role = "user"
+                buffer = []
+            elif stripped == "## BOT":
+                flush()
+                current_role = "assistant"
+                buffer = []
+            else:
+                buffer.append(line)
+        flush()
+        return parsed
+
+    def _display_loaded_chat(self, loaded: list[dict], status_msg: str) -> None:
+        """Clear the chat box and render loaded messages with a status banner."""
+        self.chat_box.config(state=tk.NORMAL)
+        self.chat_box.delete("1.0", tk.END)
+        self.chat_box.config(state=tk.DISABLED)
+        self._append("status", status_msg)
+        for msg in loaded:
+            if msg.get("role") == "user":
+                self._append("user_header", "YOU\n")
+                self._append("user_body", f"{msg.get('content', '')}\n")
+            else:
+                self._append("bot_header", "BOT\n")
+                self._append_formatted(f"{msg.get('content', '')}\n")
+        self._append("status", "\n")
+
+    def _load_chat(self) -> None:
+        """Load a saved chat file and continue the conversation from it."""
+        path = filedialog.askopenfilename(
+            title="Continue from Saved Chat",
+            filetypes=[("Markdown", "*.md"), ("Text", "*.txt"), ("All", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                raw = f.read()
+        except OSError as exc:
+            self._append("status", f"Load failed: {exc}\n\n")
+            return
+
+        loaded = self._parse_saved_chat(raw)
+        if not loaded:
+            self._append("status", "No chat messages found in that file.\n\n")
+            return
+
+        system_msgs = [m for m in self.messages if m.get("role") == "system"]
+        self.messages = system_msgs + loaded
+        self._display_loaded_chat(
+            loaded,
+            f"--- Continued from {os.path.basename(path)} ({len(loaded)} messages) ---\n\n",
+        )
+
+    def _read_chat_only(self) -> None:
+        """Load a saved chat file and answer questions using ONLY that chat."""
+        path = filedialog.askopenfilename(
+            title="Read Saved Chat (Chat-Only Mode)",
+            filetypes=[("Markdown", "*.md"), ("Text", "*.txt"), ("All", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                raw = f.read()
+        except OSError as exc:
+            self._append("status", f"Read failed: {exc}\n\n")
+            return
+
+        loaded = self._parse_saved_chat(raw)
+        if not loaded:
+            self._append("status", "No chat messages found in that file.\n\n")
+            return
+
+        chat_only_system = {
+            "role": "system",
+            "content": (
+                "You are reading a saved chat transcript. Answer the user's questions "
+                "using ONLY the information present in this saved chat. "
+                "If something is not mentioned in this chat, clearly state that it is not in the saved chat."
+            ),
+        }
+        self.messages = [chat_only_system] + loaded
+        self._display_loaded_chat(
+            loaded,
+            f"--- Reading {os.path.basename(path)} (Chat-Only Mode: {len(loaded)} messages) ---\n\n",
+        )
 
     def _start_voice_typing(self) -> None:
         """Focus the input box and trigger Windows Voice Typing (Win + H)."""

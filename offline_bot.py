@@ -167,14 +167,49 @@ APP_ALIASES = {
 }
 
 
+def _looks_like_url(text: str) -> bool:
+    """Return True if text looks like a web URL or domain (even without http/https)."""
+    if not text or any(ch.isspace() for ch in text):
+        return False
+    lower = text.lower()
+    if lower.startswith(("http://", "https://", "www.")):
+        return True
+    if lower.startswith("localhost") and (lower == "localhost" or lower[9:10] in (":", "/")):
+        return True
+    # Avoid treating local Windows paths or executables/files as URLs
+    if ":" in text and not lower.startswith(("http://", "https://")):
+        host_part = text.split(":", 1)[0]
+        if len(host_part) == 1 and host_part.isalpha():
+            return False
+    if "\\" in text:
+        return False
+    host = text.split("/", 1)[0].split(":", 1)[0]
+    if "." not in host:
+        return False
+    tld = host.rsplit(".", 1)[-1].lower()
+    local_exts = {
+        "exe", "bat", "cmd", "ps1", "lnk", "msi", "py", "pyw", "txt", "md",
+        "json", "yaml", "yml", "csv", "pdf", "docx", "xlsx", "png", "jpg",
+        "jpeg", "gif", "zip", "rar", "7z", "dll", "sys", "ini", "log",
+    }
+    if tld in local_exts:
+        return False
+    return tld.isalpha() and 2 <= len(tld) <= 15
+
+
 def open_app(target):
     """Open a Windows application, URI scheme, or URL without leaving a terminal window open."""
     cleaned = target.strip().strip('"').strip("'")
     lower = cleaned.lower()
-    if lower.startswith(("http://", "https://", "www.")):
-        url = cleaned if lower.startswith(("http://", "https://")) else f"https://{cleaned}"
+    if _looks_like_url(cleaned):
+        if lower.startswith(("http://", "https://")):
+            url = cleaned
+        elif lower.startswith(("localhost", "127.0.0.1")):
+            url = f"http://{cleaned}"
+        else:
+            url = f"https://{cleaned}"
         webbrowser.open(url)
-        return cleaned
+        return url
 
     mapped = APP_ALIASES.get(lower, cleaned)
     try:
@@ -195,8 +230,15 @@ def smart_reply(messages, cwd=None):
 
     open_lines = [line for line in lines if line.upper().startswith("OPEN:")]
     if open_lines:
-        opened = [open_app(line[5:].strip().strip("`")) for line in open_lines]
-        return "Opened:\n" + "\n".join(f"- {app}" for app in opened)
+        results = []
+        for line in open_lines:
+            target = line[5:].strip().strip("`")
+            try:
+                opened = open_app(target)
+                results.append(f"- {opened}")
+            except Exception as exc:
+                results.append(f"- Failed to open '{target}': {exc}")
+        return "Opened:\n" + "\n".join(results)
 
     cmd_lines = [line for line in lines if line.upper().startswith("CMD:")]
     if cmd_lines:
